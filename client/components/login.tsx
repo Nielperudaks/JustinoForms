@@ -15,24 +15,56 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Logo } from "@/components/logo";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 const formSchema = z.object({
-  email: z.string().email(),
+  username: z.string().min(1, "Username is required"),
   password: z.string().min(8, "Password must be at least 8 characters long"),
 });
 
 const Login = () => {
+  const router = useRouter();
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   const form = useForm<z.infer<typeof formSchema>>({
     defaultValues: {
-      email: "",
+      username: "",
       password: "",
     },
     // Cast to work around a minor version type mismatch between `zod` and `@hookform/resolvers`.
     resolver: (zodResolver as any)(formSchema),
   });
 
-  const onSubmit = (data: z.infer<typeof formSchema>) => {
-    console.log(data);
+  const onSubmit = async (data: z.infer<typeof formSchema>) => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(data),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        setError(result.error || "Login failed");
+        return;
+      }
+
+      // Redirect to dashboard or home page after successful login
+      router.push("/dashboard");
+    } catch (err: any) {
+      setError("An error occurred. Please try again.");
+      console.error("[v0] Login error:", err);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -97,10 +129,29 @@ const Login = () => {
               className="w-full space-y-6"
               onSubmit={form.handleSubmit(onSubmit)}
             >
-              <label htmlFor="username" className="text-sm my-1 block font-medium">
-                Username
-              </label>
-              <Input className="w-full" placeholder="Username" type="text" />
+              {error && (
+                <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+                  {error}
+                </div>
+              )}
+              <FormField
+                control={form.control}
+                name="username"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Username</FormLabel>
+                    <FormControl>
+                      <Input
+                        className="w-full"
+                        placeholder="Username"
+                        type="text"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
               <FormField
                 control={form.control}
                 name="password"
@@ -119,13 +170,20 @@ const Login = () => {
                   </FormItem>
                 )}
               />
-              <Button className="w-full" type="submit">
-                Login
+              <Button className="w-full" type="submit" disabled={isLoading}>
+                {isLoading ? "Logging in..." : "Login"}
               </Button>
             </form>
           </Form>
 
-          <div className="mt-5 space-y-5"></div>
+          <div className="mt-5 space-y-5">
+            <p className="text-center text-sm text-muted-foreground">
+              Don't have an account?{" "}
+              <Link href="/signup" className="font-medium text-primary hover:underline">
+                Sign up
+              </Link>
+            </p>
+          </div>
         </div>
       </div>
     </div>
